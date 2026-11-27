@@ -2,7 +2,8 @@
 // Front end. Plain JavaScript, no framework.
 // All text from the server is put on the page with textContent (never innerHTML),
 // so nothing a user types can run as code (this blocks XSS).
-// The only innerHTML is the QR code picture, which our own server draws.
+// The only innerHTML is the QR code picture (drawn by our own server) and the fixed icon
+// drawings in landing.js.
 
 const root = document.getElementById('root');
 let ME = null;            // { user, abilities, stats, demoMode }
@@ -54,6 +55,14 @@ function mount(node) { root.replaceChildren(node); }
 function say(box, kind, text) { box.replaceChildren(text ? h('div', { class: 'msg ' + kind }, text) : ''); }
 const fmt = (d) => new Date(d).toLocaleString();
 
+// Grey pulsing bars shown while a list is loading, and a friendly picture when it is empty.
+function skeleton(n) {
+  return h('div', { class: 'skel', 'aria-label': 'Loading' }, Array.from({ length: n }, () => h('div', { class: 'sk' }, h('i'), h('i'), h('i'))));
+}
+function empty(ico, title, hint) {
+  return h('div', { class: 'empty' }, icon(ico, 'empty-ico'), h('b', {}, title), hint ? h('small', {}, hint) : null);
+}
+
 // A password box with a Show / Hide button, so people can check what they typed.
 function pwInput(attrs) {
   const input = h('input', { type: 'password', required: true, ...attrs });
@@ -92,16 +101,26 @@ function submit(form, box, work) {
 
 // ---------------------------------------------------------------- sign-in screens
 function authFrame(content) {
+  const pillIcons = ['lock', 'key', 'shield'];
   return h('div', { class: 'auth' },
     h('section', { class: 'auth-art' },
+      h('i', { class: 'blob b1', 'aria-hidden': 'true' }), h('i', { class: 'blob b2', 'aria-hidden': 'true' }), ecg('wide'),
       h('div', { class: 'brand' }, h('div', { class: 'brand-mark' }, 'N'), L.appName),
-      h('div', {},
+      h('div', { class: 'auth-copy' },
         h('h1', {}, L.tagline),
         h('p', {}, L.intro),
-        h('ul', {}, L.pills.map((t) => h('li', {}, t))),
+        h('ul', {}, L.pills.map((t, i) => h('li', {}, icon(pillIcons[i % 3]), t))),
         h('a', { class: 'report-link', href: '/report' }, 'Read the project report')),
       h('small', {}, 'Computer Security - PBIT 309 / PBSE 309')),
-    h('main', { class: 'auth-main' }, h('div', { class: 'panel' }, content)));
+    h('main', { class: 'auth-main' },
+      h('button', { class: 'back', type: 'button', onclick: () => viewLanding() }, icon('back'), 'Home'),
+      h('div', { class: 'panel' }, content)));
+}
+
+// "Step 1 of 2" as two dots, so people can see where they are.
+function stepper(n) {
+  return h('div', { class: 'stepper', 'aria-hidden': 'true' },
+    h('span', { class: 'dot on' }, '1'), h('span', { class: 'bar' + (n > 1 ? ' on' : '') }), h('span', { class: 'dot' + (n > 1 ? ' on' : '') }, '2'));
 }
 
 function viewLogin(note) {
@@ -118,6 +137,7 @@ function viewLogin(note) {
     say(box, 'error', r.data.error || 'Sign-in failed.');
   });
   mount(authFrame([
+    stepper(1),
     h('h2', {}, 'Welcome back'),
     h('p', { class: 'sub' }, 'Step 1 of 2: your username and password.'),
     note ? h('div', { class: 'msg info' }, note) : null, box, form]));
@@ -151,6 +171,7 @@ async function viewTwoFactor() {
     ];
   }
   mount(authFrame([
+    stepper(2),
     h('h2', {}, 'Check your phone'),
     h('p', { class: 'sub' }, 'Step 2 of 2: ' + info.username + ', enter the code from your authenticator app.'),
     setup, box, form,
@@ -194,27 +215,33 @@ async function logout(note) {
 
 function shell(active, title, subtitle, ...content) {
   const a = ME.abilities;
-  const items = [['dashboard', 'Dashboard'], ['records', L.Records]];
-  if (a.creatableRoles.length || a.canDeleteInputters) items.push(['users', 'Users']);
-  if (a.canViewAudit) items.push(['audit', 'Audit log']);
-  if (a.canBackup) items.push(['backups', 'Backup']);
-  if (a.canViewAudit && ME.demoMode) items.push(['credentials', 'Salt & pepper']);
-  items.push(['password', 'Change password']);
+  const items = [['dashboard', 'Dashboard', 'grid'], ['records', L.Records, 'notes']];
+  if (a.creatableRoles.length || a.canDeleteInputters) items.push(['users', 'Users', 'users']);
+  if (a.canViewAudit) items.push(['audit', 'Audit log', 'clock']);
+  if (a.canBackup) items.push(['backups', 'Backup', 'db']);
+  if (a.canViewAudit && ME.demoMode) items.push(['credentials', 'Salt & pepper', 'flask']);
+  items.push(['password', 'Change password', 'key']);
 
-  const nav = items.map(([key, label]) =>
-    h('button', { class: 'nav' + (key === active ? ' active' : ''), onclick: () => go(key) }, label));
+  const nav = items.map(([key, label, ico]) =>
+    h('button', { class: 'nav' + (key === active ? ' active' : ''), onclick: () => go(key), 'aria-current': key === active ? 'page' : null },
+      icon(ico), h('span', {}, label)));
+  const initials = ME.user.fullName.split(/\s+/).map((p) => p.charAt(0)).join('').slice(0, 2).toUpperCase();
 
   mount(h('div', { class: 'shell' },
     h('aside', { class: 'side' },
       h('div', { class: 'brand dark' }, h('div', { class: 'brand-mark' }, 'N'), L.appName),
-      nav, h('div', { class: 'spacer' }),
-      h('button', { class: 'nav', onclick: () => logout() }, 'Sign out')),
+      h('div', { class: 'nav-list' }, nav), h('div', { class: 'spacer' }),
+      h('div', { class: 'me' }, h('span', { class: 'av' }, initials), h('div', {}, h('b', {}, ME.user.fullName), h('small', {}, roleName(ME.user.role)))),
+      h('button', { class: 'nav out', onclick: () => logout() }, icon('logout'), h('span', {}, 'Sign out'))),
     h('main', { class: 'main' },
-      h('div', { class: 'top' },
-        h('div', {}, h('h2', {}, title), h('p', {}, subtitle)),
-        h('div', { class: 'chip' }, ME.user.fullName + ' - ', h('span', { class: 'role-tag' }, roleName(ME.user.role)))),
-      ME.demoMode ? h('div', { class: 'banner' }, 'Demo mode is ON: salt, pepper and their combination are visible in the database for the lecturer. Turn DEMO_MODE off after the demonstration.') : null,
-      content)));
+      h('div', { class: 'page' },
+        h('div', { class: 'top' },
+          h('div', {}, h('h2', {}, title), h('p', {}, subtitle)),
+          h('div', { class: 'chip' }, h('span', { class: 'live' }), ME.user.fullName + ' - ', h('span', { class: 'role-tag' }, roleName(ME.user.role)))),
+        ME.demoMode ? h('div', { class: 'banner' }, icon('flask'), 'Demo mode is ON: salt, pepper and their combination are visible in the database for the lecturer. Turn DEMO_MODE off after the demonstration.') : null,
+        content))));
+  // the numbers on the dashboard count up
+  document.querySelectorAll('.count').forEach(countUp);
 }
 
 const views = { dashboard, records, users, audit, backups, credentials, password };
@@ -227,7 +254,7 @@ async function boot() {
   const s = await api('/api/setup');
   if (s.ok && s.data.open) return viewSetup();
   const r = await api('/api/me');
-  if (!r.ok) return viewLogin();
+  if (!r.ok) return viewLanding();
   ME = r.data;
   resetIdle();
   return dashboard();
@@ -239,10 +266,21 @@ async function dashboard() {
   const r = await api('/api/me');
   if (!r.ok) return viewLogin('Please sign in again.');
   ME = r.data;
-  shell('dashboard', 'Hello, ' + ME.user.fullName.split(' ')[0], 'Here is your workspace.',
-    h('div', { class: 'grid' }, Object.entries(ME.stats).map(([k, v]) => h('div', { class: 'stat' }, h('b', {}, v), h('span', {}, k)))),
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const statIcons = ['notes', 'users', 'shield', 'clock'];
+  const abilities = (L.abilities && L.abilities[ME.user.role]) || [];
+  shell('dashboard', 'Dashboard', 'Here is your workspace.',
+    h('section', { class: 'hello' },
+      ecg('wide'),
+      h('div', {}, h('small', {}, today), h('h3', {}, greet + ', ' + ME.user.fullName.split(' ')[0]), h('p', {}, 'You are signed in as ' + roleName(ME.user.role) + '. Everything you do here is checked on the server and written to the audit log.')),
+      h('span', { class: 'hello-badge' }, icon('shield'), 'Two-step verified')),
+    h('div', { class: 'grid' }, Object.entries(ME.stats).map(([k, v], i) =>
+      h('div', { class: 'stat', 'data-i': String(i % 4) }, icon(statIcons[i % statIcons.length], 'stat-ico'),
+        h('b', { class: Number.isFinite(Number(v)) ? 'count' : '', 'data-to': String(v) }, Number.isFinite(Number(v)) ? '0' : String(v)), h('span', {}, k)))),
     h('div', { class: 'card' }, h('h3', {}, 'What your role (' + roleName(ME.user.role) + ') can do'),
-      h('ul', { class: 'bullets' }, ((L.abilities && L.abilities[ME.user.role]) || []).map((t) => h('li', {}, t)))));
+      h('ul', { class: 'ticks' }, abilities.map((t) => h('li', {}, icon('check'), t)))));
 }
 
 async function records() {
@@ -253,19 +291,20 @@ async function records() {
     h('label', {}, L.detailsLabel), h('textarea', { name: 'details', required: true, maxlength: 5000 }),
     h('button', { class: 'btn block', type: 'submit' }, 'Save ' + L.record));
 
+  list.replaceChildren(skeleton(3));
   async function load() {
     const r = await api('/api/records');
     if (!r.ok) return viewLogin('Please sign in again.');
     list.replaceChildren(...(r.data.records.length ? r.data.records.map((rec) =>
       h('div', { class: 'record' },
-        h('header', {}, h('b', {}, rec.title), h('small', {}, rec.fullName + ' - ' + fmt(rec.createdAt))),
+        h('header', {}, h('span', { class: 'av sm' }, (rec.title || '?').charAt(0).toUpperCase()), h('div', { class: 'rec-t' }, h('b', {}, rec.title), h('small', {}, rec.fullName + ' - ' + fmt(rec.createdAt)))),
         h('p', {}, rec.details),
         rec.canDelete ? h('div', { class: 'actions top-gap' },
           h('button', { class: 'btn danger small', onclick: async () => {
             if (!confirm('Delete this ' + L.record + '?')) return;
             const d = await api('/api/records', 'POST', { action: 'delete', id: rec.id });
             say(box, d.ok ? 'ok' : 'error', d.ok ? L.Record + ' deleted.' : d.data.error); load();
-          } }, 'Delete')) : null)) : [h('p', { class: 'empty' }, 'No ' + L.records + ' yet.')]));
+          } }, 'Delete')) : null)) : [empty('notes', 'No ' + L.records + ' yet.', 'Add the first one with the form.')]));
   }
   submit(form, box, async (f) => {
     const r = await api('/api/records', 'POST', f);
@@ -307,6 +346,7 @@ async function users() {
     loadTable();
   }
 
+  tableHolder.replaceChildren(skeleton(3));
   async function loadTable() {
     if (!a.canDeleteInputters) return;
     const r = await api('/api/users');
@@ -333,6 +373,7 @@ async function users() {
 async function audit() {
   const box = h('div');
   const holder = h('div');
+  holder.replaceChildren(skeleton(4));
   async function load() {
     const r = await api('/api/audit');
     if (!r.ok) return;
@@ -344,7 +385,7 @@ async function audit() {
         h('td', {}, h('button', { class: 'btn ghost small', onclick: async () => {
           const d = await api('/api/audit', 'POST', { action: 'delete', id: e.id });
           say(box, d.ok ? 'ok' : 'error', d.ok ? d.data.message : d.data.error); load();
-        } }, 'Delete'))))))) : h('p', { class: 'empty' }, 'The log is empty.'));
+        } }, 'Delete'))))))) : empty('clock', 'The log is empty.', 'New activity will appear here.'));
   }
   shell('audit', 'Audit log', 'Every sign-in, change and denied attempt. Clearing the log is itself logged.',
     box, h('div', { class: 'card' },
@@ -405,7 +446,7 @@ async function backups() {
   async function load() {
     const r = await api('/api/backups');
     if (!r.ok) return say(box, 'error', r.data.error || 'Could not load the backups.');
-    if (!r.data.backups.length) return tableHolder.replaceChildren(h('p', { class: 'empty' }, 'No backups yet. Press "Back up now".'));
+    if (!r.data.backups.length) return tableHolder.replaceChildren(empty('db', 'No backups yet.', 'Press "Back up now" to save the first one.'));
     tableHolder.replaceChildren(h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, ['#', 'When', 'By', 'Type', 'Users', L.Records, ''].map((t) => h('th', {}, t)))),
       h('tbody', {}, r.data.backups.map((b) => h('tr', {},
