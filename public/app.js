@@ -100,21 +100,18 @@ function submit(form, box, work) {
 }
 
 // ---------------------------------------------------------------- sign-in screens
-// A split page: a coloured panel on the left, the form on the right.
+// One full-screen coloured page with the sign-in card in the middle (not split in two).
 function authFrame(content) {
   const pillIcons = ['lock', 'key', 'shield'];
   return h('div', { class: 'auth' },
-    h('section', { class: 'auth-art' },
-      h('i', { class: 'ring r1', 'aria-hidden': 'true' }), h('i', { class: 'ring r2', 'aria-hidden': 'true' }), h('i', { class: 'ring r3', 'aria-hidden': 'true' }), ecg('wide'),
-      h('div', { class: 'brand' }, h('span', { class: 'brand-mark' }, h('i', { class: 'bm-cross' })), h('span', { class: 'brand-t' }, h('b', {}, L.appName), h('small', {}, 'Secure records'))),
-      h('div', { class: 'auth-copy' },
-        h('h1', {}, L.tagline),
-        h('p', {}, L.intro),
-        h('ul', {}, L.pills.map((t, i) => h('li', {}, icon(pillIcons[i % 3]), t))),
-        h('a', { class: 'report-link', href: '/report' }, 'Read the project report', icon('arrow'))),
-      h('small', { class: 'auth-foot' }, 'Computer Security - PBIT 309 / PBSE 309')),
+    h('i', { class: 'ring r1', 'aria-hidden': 'true' }), h('i', { class: 'ring r2', 'aria-hidden': 'true' }), h('i', { class: 'ring r3', 'aria-hidden': 'true' }), ecg('wide'),
+    h('div', { class: 'auth-brand brand' }, h('span', { class: 'brand-mark' }, h('i', { class: 'bm-cross' })), h('span', { class: 'brand-t' }, h('b', {}, L.appName), h('small', {}, 'Secure records'))),
     h('main', { class: 'auth-main' },
-      h('div', { class: 'panel' }, content)));
+      h('h1', { class: 'auth-title' }, L.tagline),
+      h('div', { class: 'panel' }, content),
+      h('ul', { class: 'auth-pills' }, L.pills.map((t, i) => h('li', {}, icon(pillIcons[i % 3]), t))),
+      h('a', { class: 'report-link', href: '/report' }, 'Read the project report', icon('arrow'))),
+    h('small', { class: 'auth-foot' }, 'Computer Security - PBIT 309 / PBSE 309'));
 }
 
 // "Step 1 of 2" as two dots, so people can see where they are.
@@ -229,7 +226,7 @@ function shell(active, title, subtitle, ...content) {
 
   mount(h('div', { class: 'shell' },
     h('aside', { class: 'side' },
-      h('div', { class: 'brand dark' }, h('div', { class: 'brand-mark' }, 'N'), L.appName),
+      h('div', { class: 'brand' }, h('span', { class: 'brand-mark' }, h('i', { class: 'bm-cross' })), h('span', { class: 'brand-t' }, h('b', {}, L.appName), h('small', {}, 'Secure records'))),
       h('div', { class: 'nav-list' }, nav), h('div', { class: 'spacer' }),
       h('div', { class: 'me' }, h('span', { class: 'av' }, initials), h('div', {}, h('b', {}, ME.user.fullName), h('small', {}, roleName(ME.user.role)))),
       h('button', { class: 'nav out', onclick: () => logout() }, icon('logout'), h('span', {}, 'Sign out'))),
