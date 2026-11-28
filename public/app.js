@@ -3,7 +3,7 @@
 // All text from the server is put on the page with textContent (never innerHTML),
 // so nothing a user types can run as code (this blocks XSS).
 // The only innerHTML is the QR code picture (drawn by our own server) and the fixed icon
-// and picture drawings in landing.js.
+// drawings in landing.js.
 
 const root = document.getElementById('root');
 let ME = null;            // { user, abilities, stats, demoMode }
@@ -51,7 +51,7 @@ async function api(path, method = 'GET', body) {
   return { ok: res.ok, status: res.status, data };
 }
 
-function mount(node) { closePortal(); root.replaceChildren(node); }
+function mount(node) { root.replaceChildren(node); }
 function say(box, kind, text) { box.replaceChildren(text ? h('div', { class: 'msg ' + kind }, text) : ''); }
 const fmt = (d) => new Date(d).toLocaleString();
 
@@ -100,11 +100,21 @@ function submit(form, box, work) {
 }
 
 // ---------------------------------------------------------------- sign-in screens
-// Sign-in is a pop-up over the hospital website (see openPortal in landing.js), so the site
-// stays one page. The steps below swap what is shown inside the same pop-up.
-function showAuth(content) {
-  ensureLanding();
-  openPortal(content);
+// A split page: a coloured panel on the left, the form on the right.
+function authFrame(content) {
+  const pillIcons = ['lock', 'key', 'shield'];
+  return h('div', { class: 'auth' },
+    h('section', { class: 'auth-art' },
+      h('i', { class: 'ring r1', 'aria-hidden': 'true' }), h('i', { class: 'ring r2', 'aria-hidden': 'true' }), h('i', { class: 'ring r3', 'aria-hidden': 'true' }), ecg('wide'),
+      h('div', { class: 'brand' }, h('span', { class: 'brand-mark' }, h('i', { class: 'bm-cross' })), h('span', { class: 'brand-t' }, h('b', {}, L.appName), h('small', {}, 'Secure records'))),
+      h('div', { class: 'auth-copy' },
+        h('h1', {}, L.tagline),
+        h('p', {}, L.intro),
+        h('ul', {}, L.pills.map((t, i) => h('li', {}, icon(pillIcons[i % 3]), t))),
+        h('a', { class: 'report-link', href: '/report' }, 'Read the project report', icon('arrow'))),
+      h('small', { class: 'auth-foot' }, 'Computer Security - PBIT 309 / PBSE 309')),
+    h('main', { class: 'auth-main' },
+      h('div', { class: 'panel' }, content)));
 }
 
 // "Step 1 of 2" as two dots, so people can see where they are.
@@ -126,11 +136,11 @@ function viewLogin(note) {
     if (r.ok) return viewTwoFactor();
     say(box, 'error', r.data.error || 'Sign-in failed.');
   });
-  showAuth([
+  mount(authFrame([
     stepper(1),
     h('h2', {}, 'Welcome back'),
     h('p', { class: 'sub' }, 'Step 1 of 2: your username and password.'),
-    note ? h('div', { class: 'msg info' }, note) : null, box, form]);
+    note ? h('div', { class: 'msg info' }, note) : null, box, form]));
 }
 
 async function viewTwoFactor() {
@@ -160,12 +170,12 @@ async function viewTwoFactor() {
       h('div', { class: 'secret mono' }, info.secret),
     ];
   }
-  showAuth([
+  mount(authFrame([
     stepper(2),
     h('h2', {}, 'Check your phone'),
     h('p', { class: 'sub' }, 'Step 2 of 2: ' + info.username + ', enter the code from your authenticator app.'),
     setup, box, form,
-    h('button', { class: 'btn ghost block', onclick: () => viewLogin() }, 'Back to sign-in')]);
+    h('button', { class: 'btn ghost block', onclick: () => viewLogin() }, 'Back to sign-in')]));
   document.getElementById('code').focus();
 }
 
@@ -183,10 +193,10 @@ async function viewSetup() {
     if (r.ok) return viewLogin('Administrator created. Sign in now and link your authenticator app.');
     say(box, 'error', r.data.error || 'Setup failed.');
   });
-  showAuth([
+  mount(authFrame([
     h('h2', {}, 'First-time setup'),
     h('p', { class: 'sub' }, 'Create the first Administrator. This page closes for good once one account exists.'),
-    box, form]);
+    box, form]));
 }
 
 // ---------------------------------------------------------------- signed-in shell
@@ -228,7 +238,6 @@ function shell(active, title, subtitle, ...content) {
         h('div', { class: 'top' },
           h('div', {}, h('h2', {}, title), h('p', {}, subtitle)),
           h('div', { class: 'chip' }, h('span', { class: 'live' }), ME.user.fullName + ' - ', h('span', { class: 'role-tag' }, roleName(ME.user.role)))),
-        ME.demoMode ? h('div', { class: 'banner' }, icon('flask'), 'Demo mode is ON: salt, pepper and their combination are visible in the database for the lecturer. Turn DEMO_MODE off after the demonstration.') : null,
         content))));
   // the numbers on the dashboard count up
   document.querySelectorAll('.count').forEach(countUp);
@@ -244,7 +253,7 @@ async function boot() {
   const s = await api('/api/setup');
   if (s.ok && s.data.open) return viewSetup();
   const r = await api('/api/me');
-  if (!r.ok) return viewLanding();
+  if (!r.ok) return viewLogin();
   ME = r.data;
   resetIdle();
   return dashboard();
@@ -397,12 +406,16 @@ async function credentials() {
   const r = await api('/api/credentials');
   if (!r.ok) { return shell('credentials', 'Salt & pepper', '', h('div', { class: 'msg error' }, r.data.error || 'Not available.')); }
 
-  table.replaceChildren(h('div', { class: 'table-wrap' }, h('table', {},
-    h('thead', {}, h('tr', {}, ['User', 'Role', 'Salt (random, per user)', 'Pepper (same for all)', 'Salt + pepper', 'Stored hash'].map((t) => h('th', {}, t)))),
-    h('tbody', {}, r.data.users.map((u) => h('tr', {},
-      h('td', {}, h('b', {}, u.username)), h('td', {}, roleName(u.role)),
-      h('td', { class: 'wrap mono' }, u.salt), h('td', { class: 'wrap mono' }, u.pepper || '(hidden)'),
-      h('td', { class: 'wrap mono' }, u.salt_pepper || '(hidden)'), h('td', { class: 'wrap mono' }, u.password_hash)))))));
+  // One card per user: salt + pepper = joined value, then the hash that is stored.
+  const cell = (label, value, cls) => h('div', { class: 'sp-cell ' + (cls || '') }, h('small', {}, label), h('code', {}, value));
+  const op = (t) => h('span', { class: 'sp-op', 'aria-hidden': 'true' }, t);
+  table.replaceChildren(h('div', { class: 'sp-list' }, r.data.users.map((u) => h('article', { class: 'sp-user' },
+    h('header', {}, h('b', {}, u.username), h('span', { class: 'role-tag' }, roleName(u.role))),
+    h('div', { class: 'sp-row' },
+      cell('Salt (random, per user)', u.salt), op('+'),
+      cell('Pepper (same for all)', u.pepper || '(hidden)'), op('='),
+      cell('Salt + pepper', u.salt_pepper || '(hidden)'), op('\u2192'),
+      cell('Stored hash', u.password_hash, 'hash'))))));
 
   const form = h('form', { autocomplete: 'off' },
     h('label', {}, 'Username'), h('input', { name: 'username', required: true }),
